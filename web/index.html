@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>generals.run</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: #111; color: #eee; font-family: 'JetBrains Mono', 'Fira Code', monospace; }
+
+#app { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+h1 { color: #7799ff; margin-bottom: 20px; }
+h2 { color: #aaa; margin-bottom: 10px; font-size: 16px; }
+
+button {
+  background: #333; color: #eee; border: 1px solid #555;
+  padding: 8px 16px; cursor: pointer; font-family: inherit; font-size: 14px;
+  border-radius: 4px; margin: 4px;
+}
+button:hover { background: #444; border-color: #777; }
+button.primary { background: #2244aa; border-color: #3366cc; }
+button.primary:hover { background: #3355bb; }
+button.danger { background: #aa2222; border-color: #cc3333; }
+
+input {
+  background: #222; color: #eee; border: 1px solid #555;
+  padding: 8px 12px; font-family: inherit; font-size: 14px;
+  border-radius: 4px; width: 200px;
+}
+input:focus { outline: none; border-color: #7799ff; }
+
+/* Screens */
+.screen { display: none; }
+.screen.active { display: block; }
+
+/* Menu */
+#menu { padding-top: 40px; text-align: center; }
+#menu h1 { font-size: 36px; }
+#menu .section { margin: 20px 0; }
+
+#lobby-list {
+  margin-top: 10px; text-align: left; display: inline-block; min-width: 300px;
+}
+.lobby-item {
+  background: #222; padding: 10px 16px; margin: 4px 0; border-radius: 4px;
+  display: flex; justify-content: space-between; align-items: center;
+  border: 1px solid #333;
+}
+.lobby-item:hover { border-color: #555; }
+
+/* Lobby */
+#lobby { padding-top: 40px; text-align: center; }
+.player-list { text-align: left; display: inline-block; min-width: 200px; }
+.player-list div { padding: 4px 0; }
+.host-badge { color: #ffaa00; font-size: 12px; }
+
+/* Game */
+#game-hud {
+  display: flex; gap: 20px; padding: 10px; background: #1a1a2e;
+  border-radius: 4px; margin-bottom: 10px; flex-wrap: wrap; align-items: center;
+}
+.hud-item { font-size: 14px; }
+.hud-item span { color: #7799ff; font-weight: bold; }
+#split-indicator { color: #ffaa00; font-weight: bold; display: none; }
+
+#game-container { display: flex; gap: 20px; }
+
+#grid-wrapper {
+  flex: 1; overflow: hidden; position: relative;
+  border: 1px solid #333; border-radius: 4px; background: #0a0a0a;
+}
+canvas { display: block; }
+
+#sidebar {
+  width: 200px; flex-shrink: 0;
+}
+#scoreboard {
+  background: #1a1a2e; padding: 10px; border-radius: 4px; margin-bottom: 10px;
+}
+.score-row {
+  display: flex; justify-content: space-between; padding: 4px 0;
+  font-size: 13px;
+}
+.score-row.dead { opacity: 0.4; text-decoration: line-through; }
+.score-name { font-weight: bold; }
+
+#event-log {
+  background: #1a1a2e; padding: 10px; border-radius: 4px;
+  max-height: 200px; overflow-y: auto; font-size: 12px;
+}
+#event-log div { padding: 2px 0; color: #888; }
+#event-log div.elim { color: #ff4444; }
+#event-log div.win { color: #44ff44; font-weight: bold; }
+
+#help-bar {
+  margin-top: 10px; padding: 8px; background: #1a1a2e;
+  border-radius: 4px; font-size: 12px; color: #666;
+}
+#help-bar kbd {
+  background: #333; padding: 2px 6px; border-radius: 3px;
+  border: 1px solid #555; color: #aaa;
+}
+
+/* Game Over overlay */
+#game-over {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.7); z-index: 100;
+  justify-content: center; align-items: center;
+}
+#game-over.active { display: flex; }
+#game-over-box {
+  background: #1a1a2e; padding: 40px; border-radius: 8px; text-align: center;
+  border: 2px solid #444;
+}
+#game-over-box h2 { font-size: 24px; margin-bottom: 20px; animation: blink 1s step-end infinite; }
+@keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Menu Screen -->
+  <div id="menu" class="screen active">
+    <h1>generals.run</h1>
+    <div class="section">
+      <input id="name-input" placeholder="your name" autofocus>
+      <button id="name-btn" class="primary">Set Name</button>
+    </div>
+    <div id="post-name" style="display:none">
+      <div class="section">
+        <h2>Create Game</h2>
+        <input id="lobby-name-input" placeholder="lobby name">
+        <select id="tick-speed" style="background:#222;color:#eee;border:1px solid #555;padding:8px;border-radius:4px;font-family:inherit;">
+          <option value="100">Blitz (100ms)</option>
+          <option value="250">Fast (250ms)</option>
+          <option value="500" selected>Normal (500ms)</option>
+          <option value="750">Slow (750ms)</option>
+          <option value="1000">Chill (1000ms)</option>
+        </select>
+        <button id="create-btn" class="primary">Create</button>
+      </div>
+      <div class="section">
+        <h2>Join Game <button id="refresh-btn" style="font-size:12px;padding:4px 8px;">Refresh</button></h2>
+        <div id="lobby-list"></div>
+      </div>
+    </div>
+    <div id="connection-status" style="margin-top:20px;color:#666;font-size:12px;"></div>
+  </div>
+
+  <!-- Lobby Screen -->
+  <div id="lobby" class="screen">
+    <h1>generals.run</h1>
+    <h2>Lobby: <span id="lobby-name"></span></h2>
+    <div class="player-list" id="lobby-players"></div>
+    <div style="margin-top:20px;">
+      <button id="start-btn" class="primary" style="display:none;">Start Game</button>
+      <button id="leave-btn" class="danger">Leave</button>
+    </div>
+    <div id="lobby-status" style="margin-top:10px;color:#888;font-size:14px;"></div>
+  </div>
+
+  <!-- Game Screen -->
+  <div id="game" class="screen">
+    <div id="game-hud">
+      <div class="hud-item">Turn: <span id="hud-turn">0</span></div>
+      <div class="hud-item">Army: <span id="hud-army">0</span></div>
+      <div class="hud-item">Land: <span id="hud-land">0</span></div>
+      <div class="hud-item">Queue: <span id="hud-queue">0</span></div>
+      <div id="split-indicator">[SPLIT]</div>
+    </div>
+    <div id="game-container">
+      <div id="grid-wrapper">
+        <canvas id="grid-canvas"></canvas>
+      </div>
+      <div id="sidebar">
+        <div id="scoreboard"><h2>Scores</h2></div>
+        <div id="event-log"><h2>Events</h2></div>
+      </div>
+    </div>
+    <div id="help-bar">
+      <kbd>Arrow</kbd>/<kbd>WASD</kbd> move &nbsp;
+      <kbd>Click</kbd> select &nbsp;
+      <kbd>E</kbd> split &nbsp;
+      <kbd>Q</kbd> clear queue
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="game-over">
+    <div id="game-over-box">
+      <h2 id="game-over-text"></h2>
+      <button id="game-over-btn" class="primary">Back to Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CELL = 32;
+const PLAYER_COLORS = [
+  '#2244aa', '#aa2222', '#22aa22', '#aa8822',
+  '#8822aa', '#22aaaa', '#aaaa22', '#aa22aa'
+];
+const PLAYER_COLORS_LIGHT = [
+  '#4466cc', '#cc4444', '#44cc44', '#ccaa44',
+  '#aa44cc', '#44cccc', '#cccc44', '#cc44cc'
+];
+const COLOR_MOUNTAIN = '#444444';
+const COLOR_FOG = '#1a1a1a';
+const COLOR_FOG_TEXT = '#333333';
+const COLOR_EMPTY = '#2a2a2a';
+const COLOR_NEUTRAL_CITY = '#666622';
+
+let ws = null;
+let myName = '';
+let myIndex = -1;
+let mapWidth = 0, mapHeight = 0;
+let playerNames = [];
+let currentLobbyId = '';
+let isHost = false;
+
+// Audio
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function beep(freq = 660, duration = 0.08) {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.value = freq;
+  gain.gain.value = 0.15;
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+// Game state
+let gameState = null;
+let lobbyPlayerCount = 0;
+let cursor = { row: 0, col: 0 };
+let selected = null;
+let splitMode = false;
+let localQueueLen = 0;
+let queuedMoves = []; // [{fromRow, fromCol, toRow, toCol}]
+
+// Canvas
+const canvas = document.getElementById('grid-canvas');
+const ctx = canvas.getContext('2d');
+
+// ---- WebSocket ----
+function connect() {
+  const host = location.host || 'localhost:8080';
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${host}/ws`);
+  ws.onopen = () => {
+    document.getElementById('connection-status').textContent = 'Connected';
+    document.getElementById('connection-status').style.color = '#44ff44';
+  };
+  window.addEventListener('beforeunload', () => { ws.close(); });
+  ws.onclose = () => {
+    document.getElementById('connection-status').textContent = 'Disconnected - refresh to reconnect';
+    document.getElementById('connection-status').style.color = '#ff4444';
+  };
+  ws.onmessage = (e) => {
+    const env = JSON.parse(e.data);
+    handleMessage(env.type, env.payload);
+  };
+}
+
+function send(type, payload) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type, payload }));
+  }
+}
+
+// ---- Message Handlers ----
+function handleMessage(type, payload) {
+  switch (type) {
+    case 'lobby_list': renderLobbyList(payload.lobbies || []); break;
+    case 'lobby_update': showLobbyScreen(payload); break;
+    case 'game_start': startGame(payload); break;
+    case 'game_update': updateGame(payload); break;
+    case 'player_eliminated': onEliminated(payload); break;
+    case 'game_over': onGameOver(payload); break;
+    case 'error': alert('Error: ' + payload.message); break;
+  }
+}
+
+// ---- Screen Management ----
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ---- Menu ----
+document.getElementById('name-btn').onclick = () => {
+  myName = document.getElementById('name-input').value.trim();
+  if (!myName) return;
+  send('set_name', { name: myName });
+  document.getElementById('post-name').style.display = 'block';
+  document.getElementById('name-input').disabled = true;
+  document.getElementById('name-btn').disabled = true;
+  send('list_lobbies', {});
+};
+
+document.getElementById('name-input').onkeydown = (e) => {
+  if (e.key === 'Enter') document.getElementById('name-btn').click();
+};
+
+document.getElementById('create-btn').onclick = () => {
+  const name = document.getElementById('lobby-name-input').value.trim() || (myName + "'s game");
+  const tickMs = parseInt(document.getElementById('tick-speed').value);
+  send('create_lobby', { name, tick_ms: tickMs });
+};
+
+document.getElementById('refresh-btn').onclick = () => send('list_lobbies', {});
+
+function renderLobbyList(lobbies) {
+  const el = document.getElementById('lobby-list');
+  if (lobbies.length === 0) {
+    el.innerHTML = '<div style="color:#666;padding:10px;">No lobbies. Create one!</div>';
+    return;
+  }
+  el.innerHTML = lobbies.map(l => `
+    <div class="lobby-item">
+      <div>
+        <strong>${esc(l.name)}</strong>
+        <span style="color:#888;margin-left:8px;">${l.player_count} players</span>
+        <span style="color:#556;margin-left:8px;">${l.tick_ms}ms</span>
+        <span style="color:#666;margin-left:8px;">by ${esc(l.host_name)}</span>
+      </div>
+      <button onclick="send('join_lobby',{lobby_id:'${l.id}'})" class="primary">Join</button>
+    </div>
+  `).join('');
+}
+
+// ---- Lobby ----
+function showLobbyScreen(data) {
+  showScreen('lobby');
+  currentLobbyId = data.lobby_id;
+  const players = data.players || [];
+  const hostIdx = data.host_index;
+  if (players.length > lobbyPlayerCount && lobbyPlayerCount > 0) beep(880, 0.1);
+  lobbyPlayerCount = players.length;
+  isHost = (players[hostIdx] === myName);
+
+  document.getElementById('lobby-name').textContent = currentLobbyId;
+  document.getElementById('lobby-players').innerHTML = players.map((p, i) =>
+    `<div>${i + 1}. ${esc(p)} ${i === hostIdx ? '<span class="host-badge">(host)</span>' : ''}</div>`
+  ).join('');
+
+  document.getElementById('start-btn').style.display = isHost ? 'inline-block' : 'none';
+  document.getElementById('lobby-status').textContent = isHost
+    ? (players.length >= 2 ? 'Ready to start!' : 'Waiting for players...')
+    : 'Waiting for host to start...';
+}
+
+document.getElementById('start-btn').onclick = () => send('start_game', {});
+document.getElementById('leave-btn').onclick = () => {
+  send('leave_lobby', {});
+  lobbyPlayerCount = 0;
+  showScreen('menu');
+  send('list_lobbies', {});
+};
+
+// ---- Game ----
+function startGame(data) {
+  myIndex = data.player_index;
+  mapWidth = data.map_width;
+  mapHeight = data.map_height;
+  playerNames = data.player_names;
+  cursor = { row: data.general_row || 0, col: data.general_col || 0 };
+  selected = { ...cursor };
+  splitMode = false;
+  localQueueLen = 0;
+  gameState = null;
+
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = mapWidth * CELL * dpr;
+  canvas.height = mapHeight * CELL * dpr;
+  canvas.style.width = (mapWidth * CELL) + 'px';
+  canvas.style.height = (mapHeight * CELL) + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  document.getElementById('event-log').innerHTML = '<h2>Events</h2>';
+  document.getElementById('game-over').classList.remove('active');
+  showScreen('game');
+  canvas.focus();
+
+  // Find our general on first update
+}
+
+function updateGame(data) {
+  gameState = data;
+  // Trim processed moves from front of local queue.
+  if (data.queue_len < queuedMoves.length) {
+    queuedMoves = queuedMoves.slice(queuedMoves.length - data.queue_len);
+  }
+  if (data.queue_len === 0) queuedMoves = [];
+  localQueueLen = data.queue_len;
+
+  // HUD
+  const myScore = data.scores.find(s => s.index === myIndex) || {};
+  document.getElementById('hud-turn').textContent = data.turn;
+  document.getElementById('hud-army').textContent = myScore.army || 0;
+  document.getElementById('hud-land').textContent = myScore.tiles || 0;
+  document.getElementById('hud-queue').textContent = data.queue_len;
+  document.getElementById('split-indicator').style.display = splitMode ? 'inline' : 'none';
+
+  // Scoreboard
+  const sb = document.getElementById('scoreboard');
+  sb.innerHTML = '<h2>Scores</h2>' + data.scores.map(s => {
+    const color = PLAYER_COLORS_LIGHT[s.index] || '#aaa';
+    const cls = s.alive ? '' : ' dead';
+    const me = s.index === myIndex ? ' ◀' : '';
+    return `<div class="score-row${cls}">
+      <span class="score-name" style="color:${color}">${esc(s.name)}${me}</span>
+      <span>${s.army} / ${s.tiles}</span>
+    </div>`;
+  }).join('');
+
+  render();
+}
+
+function onEliminated(data) {
+  const log = document.getElementById('event-log');
+  const msg = data.eliminated === myIndex
+    ? `You were eliminated by ${data.by_name}!`
+    : `${data.name} eliminated by ${data.by_name}`;
+  log.innerHTML += `<div class="elim">${esc(msg)}</div>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+function onGameOver(data) {
+  const text = data.winner === myIndex ? 'You Won!' : `${data.winner_name} Won!`;
+  document.getElementById('game-over-text').textContent = text;
+  document.getElementById('game-over').classList.add('active');
+  const log = document.getElementById('event-log');
+  log.innerHTML += `<div class="win">${esc(text)}</div>`;
+}
+
+document.getElementById('game-over-btn').onclick = () => {
+  document.getElementById('game-over').classList.remove('active');
+  showScreen('menu');
+  document.getElementById('name-input').disabled = true;
+  document.getElementById('post-name').style.display = 'block';
+  send('list_lobbies', {});
+};
+
+// ---- Rendering ----
+function render() {
+  if (!gameState || !gameState.board) return;
+  const board = gameState.board;
+
+  ctx.clearRect(0, 0, mapWidth * CELL, mapHeight * CELL);
+
+  for (let r = 0; r < board.length; r++) {
+    for (let c = 0; c < board[r].length; c++) {
+      const tile = board[r][c];
+      const x = c * CELL;
+      const y = r * CELL;
+
+      // Background
+      let bg = COLOR_EMPTY;
+      let fg = '#888';
+      let text = '';
+
+      if (!tile.v) {
+        // Fog
+        bg = COLOR_FOG;
+        fg = COLOR_FOG_TEXT;
+        if (tile.t === 1) { // mountain in fog
+          bg = '#2a2a2a';
+          text = '^';
+          fg = '#444';
+        } else {
+          text = '';
+        }
+      } else if (tile.t === 1) {
+        // Mountain
+        bg = COLOR_MOUNTAIN;
+        text = '^';
+        fg = '#666';
+      } else if (tile.o >= 0) {
+        // Owned tile
+        bg = PLAYER_COLORS[tile.o] || '#555';
+        fg = '#fff';
+        if (tile.t === 3) {
+          text = tile.a > 0 ? '' + tile.a : 'G';
+        } else if (tile.t === 2) {
+          text = '' + tile.a;
+        } else {
+          text = tile.a > 0 ? '' + tile.a : '';
+        }
+      } else if (tile.o === -2 || (tile.t === 2 && tile.o === -1)) {
+        // Neutral city
+        bg = COLOR_NEUTRAL_CITY;
+        fg = '#fff';
+        text = 'C' + tile.a;
+      } else {
+        // Empty unowned
+        bg = COLOR_EMPTY;
+        text = '';
+      }
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(x, y, CELL, CELL);
+
+      // General crown icon
+      if (tile.v && tile.t === 3 && tile.o >= 0) {
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
+      }
+
+      // City tower icon
+      if (tile.v && tile.t === 2) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 4, y + 4, CELL - 8, CELL - 8);
+      }
+
+      // Grid lines
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 0.5;
+      ctx.strokeRect(x, y, CELL, CELL);
+
+      // Text
+      if (text) {
+        ctx.fillStyle = fg;
+        ctx.font = 'bold 12px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + CELL / 2, y + CELL / 2);
+      }
+    }
+  }
+
+  // Draw queue arrows
+  for (const qm of queuedMoves) {
+    const fx = qm.fromCol * CELL + CELL / 2;
+    const fy = qm.fromRow * CELL + CELL / 2;
+    const tx = qm.toCol * CELL + CELL / 2;
+    const ty = qm.toRow * CELL + CELL / 2;
+    // Arrow line
+    ctx.strokeStyle = '#ffff00';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(tx, ty);
+    ctx.stroke();
+    // Arrowhead
+    const angle = Math.atan2(ty - fy, tx - fx);
+    const hs = 8;
+    ctx.fillStyle = '#ffff00';
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(tx - hs * Math.cos(angle - 0.5), ty - hs * Math.sin(angle - 0.5));
+    ctx.lineTo(tx - hs * Math.cos(angle + 0.5), ty - hs * Math.sin(angle + 0.5));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Draw selected highlight
+  if (selected) {
+    ctx.strokeStyle = '#ffff00';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(selected.col * CELL + 1, selected.row * CELL + 1, CELL - 2, CELL - 2);
+  }
+
+  // Draw cursor
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cursor.col * CELL + 1, cursor.row * CELL + 1, CELL - 2, CELL - 2);
+
+  // Scroll canvas into view
+  const wrapper = document.getElementById('grid-wrapper');
+  const cx = cursor.col * CELL + CELL / 2;
+  const cy = cursor.row * CELL + CELL / 2;
+  const ww = wrapper.clientWidth;
+  const wh = wrapper.clientHeight;
+  if (cx - wrapper.scrollLeft < CELL * 2) wrapper.scrollLeft = Math.max(0, cx - CELL * 3);
+  if (cx - wrapper.scrollLeft > ww - CELL * 2) wrapper.scrollLeft = cx - ww + CELL * 3;
+  if (cy - wrapper.scrollTop < CELL * 2) wrapper.scrollTop = Math.max(0, cy - CELL * 3);
+  if (cy - wrapper.scrollTop > wh - CELL * 2) wrapper.scrollTop = cy - wh + CELL * 3;
+}
+
+// ---- Input ----
+document.addEventListener('keydown', (e) => {
+  if (document.getElementById('game').classList.contains('active')) {
+    handleGameKey(e);
+  }
+});
+
+function handleGameKey(e) {
+  const key = e.key;
+
+  // Direction keys
+  let dir = -1;
+  if (key === 'ArrowUp' || key === 'w') dir = 0;
+  if (key === 'ArrowDown' || key === 's') dir = 1;
+  if (key === 'ArrowLeft' || key === 'a') dir = 2;
+  if (key === 'ArrowRight' || key === 'd') dir = 3;
+
+  if (dir >= 0 && selected) {
+    e.preventDefault();
+    send('attack', {
+      from_row: selected.row,
+      from_col: selected.col,
+      direction: dir,
+      split: splitMode
+    });
+    // Split only applies to the next move.
+    splitMode = false;
+    document.getElementById('split-indicator').style.display = 'none';
+    const dr = [[-1,0],[1,0],[0,-1],[0,1]][dir];
+    const nr = selected.row + dr[0];
+    const nc = selected.col + dr[1];
+    if (nr >= 0 && nr < mapHeight && nc >= 0 && nc < mapWidth) {
+      queuedMoves.push({ fromRow: selected.row, fromCol: selected.col, toRow: nr, toCol: nc });
+      selected = { row: nr, col: nc };
+      cursor = { row: nr, col: nc };
+    }
+    localQueueLen++;
+    document.getElementById('hud-queue').textContent = localQueueLen;
+    render();
+    return;
+  }
+
+  if (key === 'e' || key === 'E') {
+    splitMode = !splitMode;
+    document.getElementById('split-indicator').style.display = splitMode ? 'inline' : 'none';
+  } else if (key === 'q' || key === 'Q') {
+    localQueueLen = 0;
+    queuedMoves = [];
+    send('clear_queue', {});
+    render();
+  }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+// ---- Click to select ----
+canvas.addEventListener('click', (e) => {
+  if (!gameState) return;
+  const rect = canvas.getBoundingClientRect();
+  const wrapper = document.getElementById('grid-wrapper');
+  const x = e.clientX - rect.left + wrapper.scrollLeft;
+  const y = e.clientY - rect.top + wrapper.scrollTop;
+  const col = Math.floor(x / CELL);
+  const row = Math.floor(y / CELL);
+  if (row >= 0 && row < mapHeight && col >= 0 && col < mapWidth) {
+    cursor = { row, col };
+    selected = { row, col };
+    render();
+  }
+});
+
+// ---- Init ----
+connect();
+</script>
+</body>
+</html>
